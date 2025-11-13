@@ -1,0 +1,98 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User data is managed by Clerk, we only store userId references
+
+model Persona {
+  id            String         @id @default(cuid())
+  name          String
+  role          String
+  personality   String
+  avatarUrl     String?
+  systemPrompt  String         @db.Text
+  capabilities  String[]
+  customization Json?
+  isDefault     Boolean        @default(false)
+  createdBy     String?        // Clerk userId, null for default personas
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  conversations Conversation[]
+
+  @@index([createdBy])
+}
+
+model Conversation {
+  id            String    @id @default(cuid())
+  userId        String    // Clerk userId
+  personaId     String
+  persona       Persona   @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  title         String
+  lastMessageAt DateTime  @default(now())
+  isPinned      Boolean   @default(false)
+  isArchived    Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  messages      Message[]
+  tasks         Task[]
+  drafts        Draft[]
+
+  @@index([userId])
+  @@index([personaId])
+  @@index([lastMessageAt])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String       // "user" or "assistant"
+  content        String       @db.Text
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId])
+  @@index([createdAt])
+}
+
+model Task {
+  id             String        @id @default(cuid())
+  userId         String        // Clerk userId
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  title          String
+  description    String?       @db.Text
+  status         String        @default("pending") // "pending" or "completed"
+  dueDate        DateTime?
+  priority       String        @default("medium") // "low", "medium", "high"
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([userId])
+  @@index([conversationId])
+  @@index([status])
+}
+
+model Draft {
+  id             String       @id @default(cuid())
+  userId         String       // Clerk userId
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  type           String       // "email", "slack", "other"
+  subject        String?
+  content        String       @db.Text
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([userId])
+  @@index([conversationId])
+}
